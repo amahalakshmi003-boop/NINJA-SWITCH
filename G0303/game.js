@@ -29,6 +29,15 @@
   let waveTimer = 0;
   let spawnQueue = 0;
   let spawnCooldown = 0;
+  let tutorialStep = 1; // 1 = melee Iron Ronin, 2 = ranged Volt Tengu, 0 = free waves
+  let hintText = "";
+
+  const obstacles = [
+    { x: 250, y: 150, w: 68, h: 68 },
+    { x: 642, y: 150, w: 68, h: 68 },
+    { x: 250, y: 322, w: 68, h: 68 },
+    { x: 642, y: 322, w: 68, h: 68 },
+  ];
 
   const player = {
     x: W / 2,
@@ -58,10 +67,12 @@
     score = 0;
     wave = 1;
     waveTimer = 0;
-    spawnQueue = 5;
+    spawnQueue = 0;
     spawnCooldown = 0.6;
+    tutorialStep = 1;
+    hintText = "STEP 1: Hit Iron Ronin with KATANA (Left-Click)";
 
-    player.x = W / 2;
+    player.x = 140;
     player.y = H / 2;
     player.hp = 100;
     player.stance = "melee";
@@ -72,7 +83,36 @@
     player.invulnTimer = 0;
 
     shurikens = [];
-    enemies = [];
+    enemies = [
+      {
+        type: "armored",
+        x: 430,
+        y: H / 2,
+        r: 20,
+        hp: 40,
+        maxHp: 40,
+        speed: 45,
+        color: "#f97316",
+        damage: 14,
+        points: 120,
+        active: true,
+      },
+      {
+        type: "spirit",
+        x: 780,
+        y: H / 2,
+        r: 17,
+        hp: 36,
+        maxHp: 36,
+        speed: 0,
+        color: "#38bdf8",
+        damage: 14,
+        auraRadius: 52,
+        auraTimer: 0,
+        points: 130,
+        active: false, // Later hazard stays inactive until Step 1 succeeds
+      },
+    ];
     particles = [];
     floatingTexts = [];
 
@@ -251,9 +291,39 @@
     }
   }
 
+  function resolveCircleRect(entity) {
+    for (const obs of obstacles) {
+      const closestX = Math.max(obs.x, Math.min(entity.x, obs.x + obs.w));
+      const closestY = Math.max(obs.y, Math.min(entity.y, obs.y + obs.h));
+      const dx = entity.x - closestX;
+      const dy = entity.y - closestY;
+      const distSq = dx * dx + dy * dy;
+      if (distSq < entity.r * entity.r) {
+        const dist = Math.sqrt(distSq) || 0.001;
+        const overlap = entity.r - dist;
+        entity.x += (dx / dist) * overlap;
+        entity.y += (dy / dist) * overlap;
+      }
+    }
+  }
+
+  function pointInObstacle(x, y, r = 0) {
+    for (const obs of obstacles) {
+      if (
+        x + r > obs.x &&
+        x - r < obs.x + obs.w &&
+        y + r > obs.y &&
+        y - r < obs.y + obs.h
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function damageEnemy(index, amount, sourceType) {
     const e = enemies[index];
-    if (!e) return;
+    if (!e || e.active === false) return;
 
     if (e.type === "armored" && sourceType === "ranged") {
       spawnParticles(e.x, e.y, "#fde047", 6);
@@ -269,6 +339,24 @@
       spawnParticles(e.x, e.y, e.color, 16);
       spawnFloatingText(e.x, e.y - 14, `+${e.points}`, "#ffffff");
       enemies.splice(index, 1);
+
+      if (tutorialStep === 1 && e.type === "armored") {
+        tutorialStep = 2;
+        hintText = "STEP 2: Press Q for SHURIKEN & shoot Volt Tengu";
+        for (const other of enemies) {
+          if (other.type === "spirit") {
+            other.active = true;
+            other.speed = 65;
+          }
+        }
+      } else if (tutorialStep === 2 && e.type === "spirit") {
+        tutorialStep = 0;
+        hintText = "";
+        wave = 2;
+        spawnQueue = 6;
+        spawnFloatingText(W / 2, H / 2 - 40, "TRAINING COMPLETE — WAVE 2", "#facc15");
+      }
+
       updateHud();
     }
   }
@@ -316,27 +404,30 @@
 
     player.x = Math.max(player.r, Math.min(W - player.r, player.x));
     player.y = Math.max(player.r, Math.min(H - player.r, player.y));
+    resolveCircleRect(player);
 
     if (mouse.down) {
       performAttack();
     }
 
-    // Wave spawning
-    if (spawnQueue > 0) {
-      spawnCooldown -= dt;
-      if (spawnCooldown <= 0) {
-        spawnEnemy();
-        spawnQueue -= 1;
-        spawnCooldown = Math.max(0.35, 1.15 - wave * 0.07);
-      }
-    } else if (enemies.length === 0) {
-      waveTimer += dt;
-      if (waveTimer >= 1.2) {
-        wave += 1;
-        waveTimer = 0;
-        spawnQueue = 4 + wave * 2;
-        spawnFloatingText(W / 2, H / 2 - 40, `WAVE ${wave}`, "#facc15");
-        updateHud();
+    // Wave spawning (only after two-step training is complete)
+    if (tutorialStep === 0) {
+      if (spawnQueue > 0) {
+        spawnCooldown -= dt;
+        if (spawnCooldown <= 0) {
+          spawnEnemy();
+          spawnQueue -= 1;
+          spawnCooldown = Math.max(0.35, 1.15 - wave * 0.07);
+        }
+      } else if (enemies.length === 0) {
+        waveTimer += dt;
+        if (waveTimer >= 1.2) {
+          wave += 1;
+          waveTimer = 0;
+          spawnQueue = 4 + wave * 2;
+          spawnFloatingText(W / 2, H / 2 - 40, `WAVE ${wave}`, "#facc15");
+          updateHud();
+        }
       }
     }
 
@@ -347,7 +438,8 @@
       s.y += s.vy * dt;
       s.spin += dt * 18;
 
-      if (s.x < -20 || s.x > W + 20 || s.y < -20 || s.y > H + 20) {
+      if (s.x < -20 || s.x > W + 20 || s.y < -20 || s.y > H + 20 || pointInObstacle(s.x, s.y, s.r)) {
+        spawnParticles(s.x, s.y, "#94a3b8", 4);
         shurikens.splice(i, 1);
         continue;
       }
@@ -355,6 +447,7 @@
       let hit = false;
       for (let j = enemies.length - 1; j >= 0; j--) {
         const e = enemies[j];
+        if (e.active === false) continue;
         if (Math.hypot(e.x - s.x, e.y - s.y) <= e.r + s.r) {
           damageEnemy(j, e.type === "spirit" ? 36 : 24, "ranged");
           shurikens.splice(i, 1);
@@ -368,11 +461,13 @@
     // Enemies
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
+      if (e.active === false) continue;
       const dx = player.x - e.x;
       const dy = player.y - e.y;
       const dist = Math.hypot(dx, dy) || 1;
       e.x += (dx / dist) * e.speed * dt;
       e.y += (dy / dist) * e.speed * dt;
+      resolveCircleRect(e);
 
       if (e.type === "spirit") {
         e.auraTimer += dt;
@@ -406,10 +501,11 @@
   }
 
   function drawArena() {
-    ctx.fillStyle = "#0d1118";
+    // Low-contrast dojo floor background
+    ctx.fillStyle = "#0b0f17";
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.03)";
     ctx.lineWidth = 1;
     const step = 48;
     for (let x = step; x < W; x += step) {
@@ -424,6 +520,22 @@
       ctx.lineTo(W, y);
       ctx.stroke();
     }
+
+    // Static obstacles (high-contrast dojo pillars)
+    for (const obs of obstacles) {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+      ctx.fillRect(obs.x + 5, obs.y + 7, obs.w, obs.h);
+
+      ctx.fillStyle = "#283347";
+      ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+
+      ctx.fillStyle = "#3b4a63";
+      ctx.fillRect(obs.x + 6, obs.y + 6, obs.w - 12, obs.h - 12);
+    }
   }
 
   function draw() {
@@ -431,7 +543,11 @@
 
     // Enemies
     for (const e of enemies) {
-      if (e.type === "spirit") {
+      const isInactive = e.active === false;
+      ctx.save();
+      if (isInactive) ctx.globalAlpha = 0.35;
+
+      if (e.type === "spirit" && !isInactive) {
         ctx.beginPath();
         ctx.arc(e.x, e.y, e.auraRadius, 0, Math.PI * 2);
         ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
@@ -459,6 +575,7 @@
       ctx.fillRect(e.x - e.r, e.y - e.r - 10, bw, 4);
       ctx.fillStyle = e.color;
       ctx.fillRect(e.x - e.r, e.y - e.r - 10, bw * pct, 4);
+      ctx.restore();
     }
 
     // Shurikens
@@ -525,6 +642,19 @@
       ctx.fillText(ft.text, ft.x, ft.y);
     }
     ctx.globalAlpha = 1;
+
+    // First-interaction / two-step hint banner (removed after success)
+    if (state === "playing" && hintText) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(W / 2 - 250, 16, 500, 32);
+      ctx.strokeStyle = tutorialStep === 1 ? "#ff5c5c" : "#38bdf8";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(W / 2 - 250, 16, 500, 32);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 13px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(hintText, W / 2, 37);
+    }
   }
 
   function loop(timestamp) {
