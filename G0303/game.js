@@ -101,6 +101,8 @@
         damage: 14,
         points: 120,
         state: "active",
+        threatState: "idle",
+        threatTimer: 0,
       },
       {
         type: "spirit",
@@ -117,6 +119,8 @@
         auraTimer: 0,
         points: 130,
         state: "inactive", // Later hazard stays inactive until Step 1 succeeds
+        threatState: "idle",
+        threatTimer: 0,
       },
     ];
     particles = [];
@@ -473,20 +477,44 @@
       const dx = player.x - e.x;
       const dy = player.y - e.y;
       const dist = Math.hypot(dx, dy) || 1;
-      e.x += (dx / dist) * e.speed * dt;
-      e.y += (dy / dist) * e.speed * dt;
-      resolveCircleRect(e);
+      const triggerRange = e.type === "spirit" ? e.auraRadius + player.r : e.r + player.r + 18;
 
-      if (e.type === "spirit") {
-        e.auraTimer += dt;
-        if (dist <= e.auraRadius + player.r && player.invulnTimer <= 0) {
-          damagePlayer(10);
-          spawnFloatingText(player.x, player.y - 24, "SHOCK AURA! USE RANGED", "#38bdf8");
-        }
+      if (e.threatState === undefined) {
+        e.threatState = "idle";
+        e.threatTimer = 0;
       }
 
-      if (dist <= e.r + player.r) {
-        damagePlayer(e.damage);
+      if (e.threatState === "idle") {
+        e.x += (dx / dist) * e.speed * dt;
+        e.y += (dy / dist) * e.speed * dt;
+        resolveCircleRect(e);
+        if (dist <= triggerRange) {
+          e.threatState = "windup";
+          e.threatTimer = 0.35;
+        }
+      } else if (e.threatState === "windup") {
+        e.threatTimer -= dt;
+        if (e.threatTimer <= 0) {
+          e.threatState = "active";
+          e.threatTimer = 0.15;
+          if (dist <= triggerRange + 8) {
+            damagePlayer(e.damage);
+            if (e.type === "spirit") {
+              spawnFloatingText(player.x, player.y - 24, "SHOCK AURA! USE RANGED", "#38bdf8");
+            }
+          }
+        }
+      } else if (e.threatState === "active") {
+        e.threatTimer -= dt;
+        if (e.threatTimer <= 0) {
+          e.threatState = "recovery";
+          e.threatTimer = 0.65;
+        }
+      } else if (e.threatState === "recovery") {
+        e.threatTimer -= dt;
+        if (e.threatTimer <= 0) {
+          e.threatState = "idle";
+        }
       }
     }
 
@@ -573,6 +601,27 @@
       if (e.type === "armored") {
         ctx.strokeStyle = "#fed7aa";
         ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      // Threat state telegraph (windup / active / recovery)
+      if (e.threatState === "windup") {
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r + 8, 0, Math.PI * 2);
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      } else if (e.threatState === "active") {
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r + 12, 0, Math.PI * 2);
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else if (e.threatState === "recovery") {
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r + 6, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+        ctx.lineWidth = 1.5;
         ctx.stroke();
       }
 
@@ -675,14 +724,18 @@
     requestAnimationFrame(loop);
   }
 
-  // Input listeners
+  // Input listeners (keyboard and pointer mapped to identical actions)
   window.addEventListener("keydown", (e) => {
     keys.add(e.code);
-    if (e.code === "KeyQ" || e.code === "Tab") {
+    if ((e.code === "KeyQ" || e.code === "Tab") && !e.repeat) {
       e.preventDefault();
       switchStance();
     }
-    if (e.code === "Space" && state === "playing" && player.dashCooldown <= 0) {
+    if ((e.code === "KeyJ" || e.code === "Enter") && !e.repeat) {
+      e.preventDefault();
+      performAttack();
+    }
+    if (e.code === "Space" && !e.repeat && state === "playing" && player.dashCooldown <= 0) {
       e.preventDefault();
       let dx = 0;
       let dy = 0;
@@ -741,6 +794,11 @@
 
   window.addEventListener("mouseup", (e) => {
     if (e.button === 0) mouse.down = false;
+  });
+
+  window.addEventListener("blur", () => {
+    keys.clear();
+    mouse.down = false;
   });
 
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
