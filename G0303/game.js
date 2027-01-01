@@ -33,19 +33,21 @@
   let hintText = "";
 
   const obstacles = [
-    { x: 250, y: 150, w: 68, h: 68 },
-    { x: 642, y: 150, w: 68, h: 68 },
-    { x: 250, y: 322, w: 68, h: 68 },
-    { x: 642, y: 322, w: 68, h: 68 },
+    { x: 250, y: 150, w: 68, h: 68, shape: "rect", state: "solid" },
+    { x: 642, y: 150, w: 68, h: 68, shape: "rect", state: "solid" },
+    { x: 250, y: 322, w: 68, h: 68, shape: "rect", state: "solid" },
+    { x: 642, y: 322, w: 68, h: 68, shape: "rect", state: "solid" },
   ];
 
   const player = {
-    x: W / 2,
+    x: 140,
     y: H / 2,
+    shape: "circle",
     r: 16,
     speed: 250,
     hp: 100,
     maxHp: 100,
+    state: "idle", // "idle" | "moving" | "dashing" | "attacking"
     stance: "melee", // "melee" | "ranged"
     aimAngle: 0,
     attackCooldown: 0,
@@ -75,7 +77,9 @@
     player.x = 140;
     player.y = H / 2;
     player.hp = 100;
+    player.state = "idle";
     player.stance = "melee";
+    player.aimAngle = 0;
     player.attackCooldown = 0;
     player.slashTimer = 0;
     player.dashCooldown = 0;
@@ -88,6 +92,7 @@
         type: "armored",
         x: 430,
         y: H / 2,
+        shape: "circle",
         r: 20,
         hp: 40,
         maxHp: 40,
@@ -95,12 +100,13 @@
         color: "#f97316",
         damage: 14,
         points: 120,
-        active: true,
+        state: "active",
       },
       {
         type: "spirit",
         x: 780,
         y: H / 2,
+        shape: "circle",
         r: 17,
         hp: 36,
         maxHp: 36,
@@ -110,7 +116,7 @@
         auraRadius: 52,
         auraTimer: 0,
         points: 130,
-        active: false, // Later hazard stays inactive until Step 1 succeeds
+        state: "inactive", // Later hazard stays inactive until Step 1 succeeds
       },
     ];
     particles = [];
@@ -283,10 +289,12 @@
       shurikens.push({
         x: player.x + Math.cos(player.aimAngle) * 18,
         y: player.y + Math.sin(player.aimAngle) * 18,
+        shape: "circle",
         vx: Math.cos(player.aimAngle) * speed,
         vy: Math.sin(player.aimAngle) * speed,
         r: 6,
         spin: 0,
+        state: "flying",
       });
     }
   }
@@ -323,7 +331,7 @@
 
   function damageEnemy(index, amount, sourceType) {
     const e = enemies[index];
-    if (!e || e.active === false) return;
+    if (!e || e.state === "inactive") return;
 
     if (e.type === "armored" && sourceType === "ranged") {
       spawnParticles(e.x, e.y, "#fde047", 6);
@@ -345,7 +353,7 @@
         hintText = "STEP 2: Press Q for SHURIKEN & shoot Volt Tengu";
         for (const other of enemies) {
           if (other.type === "spirit") {
-            other.active = true;
+            other.state = "active";
             other.speed = 65;
           }
         }
@@ -447,7 +455,7 @@
       let hit = false;
       for (let j = enemies.length - 1; j >= 0; j--) {
         const e = enemies[j];
-        if (e.active === false) continue;
+        if (e.state === "inactive") continue;
         if (Math.hypot(e.x - s.x, e.y - s.y) <= e.r + s.r) {
           damageEnemy(j, e.type === "spirit" ? 36 : 24, "ranged");
           shurikens.splice(i, 1);
@@ -461,7 +469,7 @@
     // Enemies
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
-      if (e.active === false) continue;
+      if (e.state === "inactive") continue;
       const dx = player.x - e.x;
       const dy = player.y - e.y;
       const dist = Math.hypot(dx, dy) || 1;
@@ -543,7 +551,7 @@
 
     // Enemies
     for (const e of enemies) {
-      const isInactive = e.active === false;
+      const isInactive = e.state === "inactive";
       ctx.save();
       if (isInactive) ctx.globalAlpha = 0.35;
 
