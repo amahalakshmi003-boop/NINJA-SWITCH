@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NINJA SWITCH — G0303</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud-bar">
+      <div class="hud-group">
+        <div class="hud-label">HP</div>
+        <div class="hp-track">
+          <div id="hp-fill" class="hp-fill"></div>
+        </div>
+        <span id="hp-text" class="hud-value">100</span>
+      </div>
+
+      <div class="hud-group mode-group">
+        <div class="hud-label">STANCE</div>
+        <div id="stance-badge" class="stance-badge melee">KATANA (MELEE)</div>
+      </div>
+
+      <div class="hud-group">
+        <div class="hud-label">WAVE</div>
+        <span id="wave-text" class="hud-value">1</span>
+      </div>
+
+      <div class="hud-group">
+        <div class="hud-label">SCORE</div>
+        <span id="score-text" class="hud-value">0</span>
+      </div>
+    </header>
+
+    <div class="canvas-wrap">
+      <canvas id="game-canvas" width="960" height="540"></canvas>
+
+      <div id="start-overlay" class="overlay active">
+        <div class="overlay-card">
+          <p class="eyebrow">G0303 • SINGLE-SCREEN 2D ACTION</p>
+          <h1>NINJA SWITCH</h1>
+          <p class="subtitle">
+            Adapt your stance to survive the dojo. Deflects and auras punish the wrong weapon.
+          </p>
+          <div class="enemy-guide">
+            <div class="guide-item">
+              <span class="dot armored"></span>
+              <div>
+                <strong>Iron Ronin</strong> — Deflects shurikens. Use <strong>KATANA (Melee)</strong>.
+              </div>
+            </div>
+            <div class="guide-item">
+              <span class="dot spirit"></span>
+              <div>
+                <strong>Volt Tengu</strong> — Shock aura hurts up close. Use <strong>SHURIKEN (Ranged)</strong>.
+              </div>
+            </div>
+            <div class="guide-item">
+              <span class="dot shadow"></span>
+              <div>
+                <strong>Shadow Stalker</strong> — Fast flanker. Vulnerable to <strong>BOTH</strong>.
+              </div>
+            </div>
+          </div>
+          <div class="controls-row">
+            <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
+            <span><kbd>Mouse</kbd> Aim &amp; Attack</span>
+            <span><kbd>Q</kbd> / <kbd>Right-Click</kbd> Switch Stance</span>
+            <span><kbd>Space</kbd> Dash</span>
+          </div>
+          <button id="start-btn" class="primary-btn" type="button">START MISSION</button>
+        </div>
+      </div>
+
+      <div id="gameover-overlay" class="overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">MISSION FAILED</p>
+          <h2>FALLEN IN THE DOJO</h2>
+          <p class="final-stats">
+            Final Score: <strong id="final-score">0</strong> &nbsp;•&nbsp; Wave Reached: <strong id="final-wave">1</strong>
+          </p>
+          <button id="restart-btn" class="primary-btn" type="button">PLAY AGAIN</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

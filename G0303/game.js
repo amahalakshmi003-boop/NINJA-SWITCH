@@ -1,0 +1,601 @@
+(() => {
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  const startOverlay = document.getElementById("start-overlay");
+  const gameoverOverlay = document.getElementById("gameover-overlay");
+  const startBtn = document.getElementById("start-btn");
+  const restartBtn = document.getElementById("restart-btn");
+
+  const hpFill = document.getElementById("hp-fill");
+  const hpText = document.getElementById("hp-text");
+  const stanceBadge = document.getElementById("stance-badge");
+  const waveText = document.getElementById("wave-text");
+  const scoreText = document.getElementById("score-text");
+  const finalScore = document.getElementById("final-score");
+  const finalWave = document.getElementById("final-wave");
+
+  const W = canvas.width;
+  const H = canvas.height;
+
+  const keys = new Set();
+  const mouse = { x: W / 2, y: H / 2, down: false };
+
+  let state = "menu"; // "menu" | "playing" | "gameover"
+  let lastTime = 0;
+  let score = 0;
+  let wave = 1;
+  let waveTimer = 0;
+  let spawnQueue = 0;
+  let spawnCooldown = 0;
+
+  const player = {
+    x: W / 2,
+    y: H / 2,
+    r: 16,
+    speed: 250,
+    hp: 100,
+    maxHp: 100,
+    stance: "melee", // "melee" | "ranged"
+    aimAngle: 0,
+    attackCooldown: 0,
+    slashTimer: 0,
+    slashAngle: 0,
+    dashCooldown: 0,
+    dashTimer: 0,
+    dashVx: 0,
+    dashVy: 0,
+    invulnTimer: 0,
+  };
+
+  let shurikens = [];
+  let enemies = [];
+  let particles = [];
+  let floatingTexts = [];
+
+  function resetGame() {
+    score = 0;
+    wave = 1;
+    waveTimer = 0;
+    spawnQueue = 5;
+    spawnCooldown = 0.6;
+
+    player.x = W / 2;
+    player.y = H / 2;
+    player.hp = 100;
+    player.stance = "melee";
+    player.attackCooldown = 0;
+    player.slashTimer = 0;
+    player.dashCooldown = 0;
+    player.dashTimer = 0;
+    player.invulnTimer = 0;
+
+    shurikens = [];
+    enemies = [];
+    particles = [];
+    floatingTexts = [];
+
+    updateHud();
+  }
+
+  function startGame() {
+    resetGame();
+    state = "playing";
+    startOverlay.classList.remove("active");
+    gameoverOverlay.classList.remove("active");
+  }
+
+  function endGame() {
+    state = "gameover";
+    finalScore.textContent = String(score);
+    finalWave.textContent = String(wave);
+    gameoverOverlay.classList.add("active");
+  }
+
+  function switchStance() {
+    if (state !== "playing") return;
+    player.stance = player.stance === "melee" ? "ranged" : "melee";
+    spawnFloatingText(
+      player.x,
+      player.y - 26,
+      player.stance === "melee" ? "KATANA!" : "SHURIKEN!",
+      player.stance === "melee" ? "#ff5c5c" : "#38bdf8"
+    );
+    updateHud();
+  }
+
+  function updateHud() {
+    const hpPct = Math.max(0, (player.hp / player.maxHp) * 100);
+    hpFill.style.width = `${hpPct}%`;
+    hpText.textContent = String(Math.ceil(player.hp));
+    waveText.textContent = String(wave);
+    scoreText.textContent = String(score);
+
+    stanceBadge.textContent =
+      player.stance === "melee" ? "KATANA (MELEE)" : "SHURIKEN (RANGED)";
+    stanceBadge.className = `stance-badge ${player.stance}`;
+  }
+
+  function spawnFloatingText(x, y, text, color) {
+    floatingTexts.push({
+      x,
+      y,
+      text,
+      color,
+      life: 0.75,
+      maxLife: 0.75,
+    });
+  }
+
+  function spawnParticles(x, y, color, count = 10) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 60 + Math.random() * 180;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        r: 2 + Math.random() * 3,
+        color,
+        life: 0.35 + Math.random() * 0.25,
+        maxLife: 0.6,
+      });
+    }
+  }
+
+  function spawnEnemy() {
+    const edge = Math.floor(Math.random() * 4);
+    let x = 0;
+    let y = 0;
+    if (edge === 0) {
+      x = Math.random() * W;
+      y = -24;
+    } else if (edge === 1) {
+      x = W + 24;
+      y = Math.random() * H;
+    } else if (edge === 2) {
+      x = Math.random() * W;
+      y = H + 24;
+    } else {
+      x = -24;
+      y = Math.random() * H;
+    }
+
+    const roll = Math.random();
+    let type = "shadow";
+    if (roll < 0.38) type = "armored";
+    else if (roll < 0.76) type = "spirit";
+
+    if (type === "armored") {
+      enemies.push({
+        type,
+        x,
+        y,
+        r: 20,
+        hp: 50 + wave * 8,
+        maxHp: 50 + wave * 8,
+        speed: 75 + Math.min(40, wave * 4),
+        color: "#f97316",
+        damage: 18,
+        points: 120,
+      });
+    } else if (type === "spirit") {
+      enemies.push({
+        type,
+        x,
+        y,
+        r: 17,
+        hp: 35 + wave * 6,
+        maxHp: 35 + wave * 6,
+        speed: 90 + Math.min(50, wave * 5),
+        color: "#38bdf8",
+        damage: 14,
+        auraRadius: 52,
+        auraTimer: 0,
+        points: 130,
+      });
+    } else {
+      enemies.push({
+        type,
+        x,
+        y,
+        r: 14,
+        hp: 28 + wave * 5,
+        maxHp: 28 + wave * 5,
+        speed: 135 + Math.min(70, wave * 6),
+        color: "#c084fc",
+        damage: 12,
+        points: 100,
+      });
+    }
+  }
+
+  function performAttack() {
+    if (player.attackCooldown > 0 || state !== "playing") return;
+
+    if (player.stance === "melee") {
+      player.attackCooldown = 0.28;
+      player.slashTimer = 0.16;
+      player.slashAngle = player.aimAngle;
+
+      const reach = 74;
+      const arc = Math.PI * 0.65;
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        const dx = e.x - player.x;
+        const dy = e.y - player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= reach + e.r) {
+          let angleDiff = Math.atan2(dy, dx) - player.slashAngle;
+          while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+          while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+          if (Math.abs(angleDiff) <= arc / 2) {
+            const dmg = e.type === "armored" ? 42 : 30;
+            damageEnemy(i, dmg, "melee");
+          }
+        }
+      }
+    } else {
+      player.attackCooldown = 0.2;
+      const speed = 560;
+      shurikens.push({
+        x: player.x + Math.cos(player.aimAngle) * 18,
+        y: player.y + Math.sin(player.aimAngle) * 18,
+        vx: Math.cos(player.aimAngle) * speed,
+        vy: Math.sin(player.aimAngle) * speed,
+        r: 6,
+        spin: 0,
+      });
+    }
+  }
+
+  function damageEnemy(index, amount, sourceType) {
+    const e = enemies[index];
+    if (!e) return;
+
+    if (e.type === "armored" && sourceType === "ranged") {
+      spawnParticles(e.x, e.y, "#fde047", 6);
+      spawnFloatingText(e.x, e.y - 22, "BLOCKED! USE MELEE", "#fde047");
+      return;
+    }
+
+    e.hp -= amount;
+    spawnParticles(e.x, e.y, e.color, 8);
+
+    if (e.hp <= 0) {
+      score += e.points;
+      spawnParticles(e.x, e.y, e.color, 16);
+      spawnFloatingText(e.x, e.y - 14, `+${e.points}`, "#ffffff");
+      enemies.splice(index, 1);
+      updateHud();
+    }
+  }
+
+  function damagePlayer(amount) {
+    if (player.invulnTimer > 0 || state !== "playing") return;
+    player.hp = Math.max(0, player.hp - amount);
+    player.invulnTimer = 0.55;
+    spawnParticles(player.x, player.y, "#ef4444", 12);
+    updateHud();
+    if (player.hp <= 0) {
+      endGame();
+    }
+  }
+
+  function update(dt) {
+    if (state !== "playing") return;
+
+    // Timers
+    if (player.attackCooldown > 0) player.attackCooldown -= dt;
+    if (player.slashTimer > 0) player.slashTimer -= dt;
+    if (player.dashCooldown > 0) player.dashCooldown -= dt;
+    if (player.invulnTimer > 0) player.invulnTimer -= dt;
+
+    // Aim
+    player.aimAngle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+
+    // Movement
+    let mx = 0;
+    let my = 0;
+    if (keys.has("KeyW") || keys.has("ArrowUp")) my -= 1;
+    if (keys.has("KeyS") || keys.has("ArrowDown")) my += 1;
+    if (keys.has("KeyA") || keys.has("ArrowLeft")) mx -= 1;
+    if (keys.has("KeyD") || keys.has("ArrowRight")) mx += 1;
+
+    if (player.dashTimer > 0) {
+      player.dashTimer -= dt;
+      player.x += player.dashVx * dt;
+      player.y += player.dashVy * dt;
+    } else if (mx !== 0 || my !== 0) {
+      const len = Math.hypot(mx, my);
+      player.x += (mx / len) * player.speed * dt;
+      player.y += (my / len) * player.speed * dt;
+    }
+
+    player.x = Math.max(player.r, Math.min(W - player.r, player.x));
+    player.y = Math.max(player.r, Math.min(H - player.r, player.y));
+
+    if (mouse.down) {
+      performAttack();
+    }
+
+    // Wave spawning
+    if (spawnQueue > 0) {
+      spawnCooldown -= dt;
+      if (spawnCooldown <= 0) {
+        spawnEnemy();
+        spawnQueue -= 1;
+        spawnCooldown = Math.max(0.35, 1.15 - wave * 0.07);
+      }
+    } else if (enemies.length === 0) {
+      waveTimer += dt;
+      if (waveTimer >= 1.2) {
+        wave += 1;
+        waveTimer = 0;
+        spawnQueue = 4 + wave * 2;
+        spawnFloatingText(W / 2, H / 2 - 40, `WAVE ${wave}`, "#facc15");
+        updateHud();
+      }
+    }
+
+    // Shurikens
+    for (let i = shurikens.length - 1; i >= 0; i--) {
+      const s = shurikens[i];
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.spin += dt * 18;
+
+      if (s.x < -20 || s.x > W + 20 || s.y < -20 || s.y > H + 20) {
+        shurikens.splice(i, 1);
+        continue;
+      }
+
+      let hit = false;
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        const e = enemies[j];
+        if (Math.hypot(e.x - s.x, e.y - s.y) <= e.r + s.r) {
+          damageEnemy(j, e.type === "spirit" ? 36 : 24, "ranged");
+          shurikens.splice(i, 1);
+          hit = true;
+          break;
+        }
+      }
+      if (hit) continue;
+    }
+
+    // Enemies
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      const dx = player.x - e.x;
+      const dy = player.y - e.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      e.x += (dx / dist) * e.speed * dt;
+      e.y += (dy / dist) * e.speed * dt;
+
+      if (e.type === "spirit") {
+        e.auraTimer += dt;
+        if (dist <= e.auraRadius + player.r && player.invulnTimer <= 0) {
+          damagePlayer(10);
+          spawnFloatingText(player.x, player.y - 24, "SHOCK AURA! USE RANGED", "#38bdf8");
+        }
+      }
+
+      if (dist <= e.r + player.r) {
+        damagePlayer(e.damage);
+      }
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // Floating texts
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 32 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+  }
+
+  function drawArena() {
+    ctx.fillStyle = "#0d1118";
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+    ctx.lineWidth = 1;
+    const step = 48;
+    for (let x = step; x < W; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = step; y < H; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+  }
+
+  function draw() {
+    drawArena();
+
+    // Enemies
+    for (const e of enemies) {
+      if (e.type === "spirit") {
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.auraRadius, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = "rgba(56, 189, 248, 0.08)";
+        ctx.fill();
+      }
+
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+      ctx.fillStyle = e.color;
+      ctx.fill();
+
+      if (e.type === "armored") {
+        ctx.strokeStyle = "#fed7aa";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      // HP bar
+      const bw = e.r * 2;
+      const pct = Math.max(0, e.hp / e.maxHp);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+      ctx.fillRect(e.x - e.r, e.y - e.r - 10, bw, 4);
+      ctx.fillStyle = e.color;
+      ctx.fillRect(e.x - e.r, e.y - e.r - 10, bw * pct, 4);
+    }
+
+    // Shurikens
+    for (const s of shurikens) {
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.spin);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(-5, -2, 10, 4);
+      ctx.fillRect(-2, -5, 4, 10);
+      ctx.restore();
+    }
+
+    // Melee slash arc
+    if (player.slashTimer > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(
+        player.x,
+        player.y,
+        70,
+        player.slashAngle - Math.PI * 0.32,
+        player.slashAngle + Math.PI * 0.32
+      );
+      ctx.strokeStyle = "rgba(255, 92, 92, 0.85)";
+      ctx.lineWidth = 8;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Player
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.rotate(player.aimAngle);
+    ctx.beginPath();
+    ctx.arc(0, 0, player.r, 0, Math.PI * 2);
+    ctx.fillStyle = player.invulnTimer > 0 ? "#fca5a5" : "#f8fafc";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = player.stance === "melee" ? "#ff5c5c" : "#38bdf8";
+    ctx.stroke();
+
+    // Direction indicator
+    ctx.fillStyle = player.stance === "melee" ? "#ff5c5c" : "#38bdf8";
+    ctx.fillRect(player.r - 2, -3, 10, 6);
+    ctx.restore();
+
+    // Particles
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Floating texts
+    ctx.font = "bold 13px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    for (const ft of floatingTexts) {
+      ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function loop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+    lastTime = timestamp;
+
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // Input listeners
+  window.addEventListener("keydown", (e) => {
+    keys.add(e.code);
+    if (e.code === "KeyQ" || e.code === "Tab") {
+      e.preventDefault();
+      switchStance();
+    }
+    if (e.code === "Space" && state === "playing" && player.dashCooldown <= 0) {
+      e.preventDefault();
+      let dx = 0;
+      let dy = 0;
+      if (keys.has("KeyW") || keys.has("ArrowUp")) dy -= 1;
+      if (keys.has("KeyS") || keys.has("ArrowDown")) dy += 1;
+      if (keys.has("KeyA") || keys.has("ArrowLeft")) dx -= 1;
+      if (keys.has("KeyD") || keys.has("ArrowRight")) dx += 1;
+      if (dx === 0 && dy === 0) {
+        dx = Math.cos(player.aimAngle);
+        dy = Math.sin(player.aimAngle);
+      } else {
+        const len = Math.hypot(dx, dy);
+        dx /= len;
+        dy /= len;
+      }
+      player.dashVx = dx * 650;
+      player.dashVy = dy * 650;
+      player.dashTimer = 0.14;
+      player.dashCooldown = 0.9;
+      player.invulnTimer = 0.18;
+      spawnParticles(player.x, player.y, "#e2e8f0", 8);
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+  });
+
+  canvas.addEventListener("mousemove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = ((e.clientX - rect.left) / rect.width) * W;
+    mouse.y = ((e.clientY - rect.top) / rect.height) * H;
+  });
+
+  canvas.addEventListener("mousedown", (e) => {
+    if (e.button === 0) {
+      mouse.down = true;
+      performAttack();
+    } else if (e.button === 2) {
+      switchStance();
+    }
+  });
+
+  window.addEventListener("mouseup", (e) => {
+    if (e.button === 0) mouse.down = false;
+  });
+
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  startBtn.addEventListener("click", startGame);
+  restartBtn.addEventListener("click", startGame);
+
+  updateHud();
+  requestAnimationFrame(loop);
+})();
