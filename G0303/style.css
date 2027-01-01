@@ -16,7 +16,8 @@
 }
 
 body {
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -24,13 +25,14 @@ body {
   color: var(--text);
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   user-select: none;
+  padding: 12px;
 }
 
 .game-shell {
-  width: min(980px, 96vw);
+  width: min(96vw, calc((100vh - 136px) * 16 / 9), 960px);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .hud-bar {
@@ -259,4 +261,42 @@ kbd {
 
 .primary-btn:active {
   transform: translateY(0);
+}
+
+.bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.instructions-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.retry-btn {
+  background: #1f2735;
+  color: var(--text);
+  border: 1px solid #354259;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.retry-btn:hover {
+  background: #2b3548;
+  border-color: #4b5d7a;
 }

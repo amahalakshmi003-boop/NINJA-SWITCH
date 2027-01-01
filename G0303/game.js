@@ -6,6 +6,7 @@
   const gameoverOverlay = document.getElementById("gameover-overlay");
   const startBtn = document.getElementById("start-btn");
   const restartBtn = document.getElementById("restart-btn");
+  const retryBtn = document.getElementById("retry-btn");
 
   const hpFill = document.getElementById("hp-fill");
   const hpText = document.getElementById("hp-text");
@@ -572,13 +573,26 @@
     keys.delete(e.code);
   });
 
-  canvas.addEventListener("mousemove", (e) => {
+  function mapPointerToCanvas(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
-    mouse.x = ((e.clientX - rect.left) / rect.width) * W;
-    mouse.y = ((e.clientY - rect.top) / rect.height) * H;
+    const x = ((clientX - rect.left) / rect.width) * W;
+    const y = ((clientY - rect.top) / rect.height) * H;
+    return {
+      x: Math.max(0, Math.min(W, x)),
+      y: Math.max(0, Math.min(H, y)),
+    };
+  }
+
+  canvas.addEventListener("mousemove", (e) => {
+    const pt = mapPointerToCanvas(e.clientX, e.clientY);
+    mouse.x = pt.x;
+    mouse.y = pt.y;
   });
 
   canvas.addEventListener("mousedown", (e) => {
+    const pt = mapPointerToCanvas(e.clientX, e.clientY);
+    mouse.x = pt.x;
+    mouse.y = pt.y;
     if (e.button === 0) {
       mouse.down = true;
       performAttack();
@@ -595,6 +609,7 @@
 
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
+  retryBtn.addEventListener("click", startGame);
 
   updateHud();
   requestAnimationFrame(loop);
