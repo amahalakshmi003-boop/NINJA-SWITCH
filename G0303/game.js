@@ -54,6 +54,11 @@
     ],
   };
 
+  const LEVEL_RULES = {
+    1: { dualTargets: false, dynamicHazards: false, precisionSwitch: false },
+    2: { dualTargets: true, dynamicHazards: true, precisionSwitch: true },
+  };
+
   let obstacles = LEVEL_OBSTACLES[1].map((o) => ({ ...o }));
   let hazards = [];
 
@@ -207,8 +212,30 @@
         },
       ];
       hazards = [
-        { x: 480, y: 120, vy: 130, r: 12, minY: 70, maxY: 470, shape: "circle", state: "active" },
-        { x: 700, y: 420, vy: -130, r: 12, minY: 70, maxY: 470, shape: "circle", state: "active" },
+        {
+          x: 480,
+          y: 120,
+          vy: 130,
+          r: 12,
+          minY: 70,
+          maxY: 470,
+          shape: "circle",
+          state: "active",
+          threatState: "idle",
+          threatTimer: 0,
+        },
+        {
+          x: 700,
+          y: 420,
+          vy: -130,
+          r: 12,
+          minY: 70,
+          maxY: 470,
+          shape: "circle",
+          state: "active",
+          threatState: "idle",
+          threatTimer: 0,
+        },
       ];
     }
 
@@ -566,6 +593,26 @@
       ctx.strokeStyle = "#fda4af";
       ctx.lineWidth = 2;
       ctx.stroke();
+
+      if (h.threatState === "windup") {
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r + 7, 0, Math.PI * 2);
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else if (h.threatState === "active") {
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r + 10, 0, Math.PI * 2);
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      } else if (h.threatState === "recovery") {
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
     }
 
     // Shurikens
@@ -647,15 +694,43 @@
       }
     }
 
-    // Dynamic hazards (Level 2)
-    for (const h of hazards) {
-      h.y += h.vy * dt;
-      if (h.y <= h.minY || h.y >= h.maxY) {
-        h.vy *= -1;
-        h.y = Math.max(h.minY, Math.min(h.maxY, h.y));
-      }
-      if (Math.hypot(player.x - h.x, player.y - h.y) <= player.r + h.r) {
-        damagePlayer(15, "Hit by a dynamic dojo hazard.");
+    // Dynamic hazards (Level 2 only)
+    if (LEVEL_RULES[currentLevel]?.dynamicHazards) {
+      for (const h of hazards) {
+        h.y += h.vy * dt;
+        if (h.y <= h.minY || h.y >= h.maxY) {
+          h.vy *= -1;
+          h.y = Math.max(h.minY, Math.min(h.maxY, h.y));
+        }
+        const dist = Math.hypot(player.x - h.x, player.y - h.y);
+        const triggerRange = player.r + h.r + 12;
+
+        if (h.threatState === "idle") {
+          if (dist <= triggerRange) {
+            h.threatState = "windup";
+            h.threatTimer = 0.3;
+          }
+        } else if (h.threatState === "windup") {
+          h.threatTimer -= dt;
+          if (h.threatTimer <= 0) {
+            h.threatState = "active";
+            h.threatTimer = 0.15;
+            if (dist <= triggerRange + 6) {
+              damagePlayer(15, "Hit by a dynamic dojo hazard.");
+            }
+          }
+        } else if (h.threatState === "active") {
+          h.threatTimer -= dt;
+          if (h.threatTimer <= 0) {
+            h.threatState = "recovery";
+            h.threatTimer = 0.55;
+          }
+        } else if (h.threatState === "recovery") {
+          h.threatTimer -= dt;
+          if (h.threatTimer <= 0) {
+            h.threatState = "idle";
+          }
+        }
       }
     }
 
@@ -785,6 +860,26 @@
       ctx.strokeStyle = "#fda4af";
       ctx.lineWidth = 2;
       ctx.stroke();
+
+      if (h.threatState === "windup") {
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r + 7, 0, Math.PI * 2);
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else if (h.threatState === "active") {
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r + 10, 0, Math.PI * 2);
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      } else if (h.threatState === "recovery") {
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
     }
 
     // Shurikens
@@ -832,15 +927,43 @@
     ctx.fillRect(player.r - 2, -3, 10, 6);
     ctx.restore();
 
-    // Dynamic hazards (Level 2)
-    for (const h of hazards) {
-      h.y += h.vy * dt;
-      if (h.y <= h.minY || h.y >= h.maxY) {
-        h.vy *= -1;
-        h.y = Math.max(h.minY, Math.min(h.maxY, h.y));
-      }
-      if (Math.hypot(player.x - h.x, player.y - h.y) <= player.r + h.r) {
-        damagePlayer(15, "Hit by a dynamic dojo hazard.");
+    // Dynamic hazards (Level 2 only)
+    if (LEVEL_RULES[currentLevel]?.dynamicHazards) {
+      for (const h of hazards) {
+        h.y += h.vy * dt;
+        if (h.y <= h.minY || h.y >= h.maxY) {
+          h.vy *= -1;
+          h.y = Math.max(h.minY, Math.min(h.maxY, h.y));
+        }
+        const dist = Math.hypot(player.x - h.x, player.y - h.y);
+        const triggerRange = player.r + h.r + 12;
+
+        if (h.threatState === "idle") {
+          if (dist <= triggerRange) {
+            h.threatState = "windup";
+            h.threatTimer = 0.3;
+          }
+        } else if (h.threatState === "windup") {
+          h.threatTimer -= dt;
+          if (h.threatTimer <= 0) {
+            h.threatState = "active";
+            h.threatTimer = 0.15;
+            if (dist <= triggerRange + 6) {
+              damagePlayer(15, "Hit by a dynamic dojo hazard.");
+            }
+          }
+        } else if (h.threatState === "active") {
+          h.threatTimer -= dt;
+          if (h.threatTimer <= 0) {
+            h.threatState = "recovery";
+            h.threatTimer = 0.55;
+          }
+        } else if (h.threatState === "recovery") {
+          h.threatTimer -= dt;
+          if (h.threatTimer <= 0) {
+            h.threatState = "idle";
+          }
+        }
       }
     }
 
