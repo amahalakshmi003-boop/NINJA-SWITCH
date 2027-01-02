@@ -39,6 +39,7 @@
   let spawnCooldown = 0;
   let tutorialStep = 1; // 1 = melee Iron Ronin, 2 = ranged Volt Tengu, 0 = Level 2+
   let hintText = "";
+  let level2Targets = { melee: "active", ranged: "active" };
 
   const LEVEL_OBSTACLES = {
     1: [
@@ -159,6 +160,7 @@
     } else {
       tutorialStep = 0;
       hintText = "";
+      level2Targets = { melee: "active", ranged: "active" };
       enemies = [
         {
           type: "armored",
@@ -501,10 +503,14 @@
         updateHud();
         endGame(true, "Cleared both enemies using Katana (Melee) and Shuriken (Ranged).");
         return;
-      } else if (currentLevel === 2 && enemies.length === 0) {
-        updateHud();
-        endGame(true, "Cleared all dual targets while dodging dynamic hazards!");
-        return;
+      } else if (currentLevel === 2) {
+        if (e.type === "armored") level2Targets.melee = "cleared";
+        if (e.type === "spirit") level2Targets.ranged = "cleared";
+        if (enemies.length === 0) {
+          updateHud();
+          endGame(true, "Cleared all dual targets while dodging dynamic hazards!");
+          return;
+        }
       }
 
       updateHud();
@@ -998,6 +1004,25 @@
       ctx.font = "bold 13px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(hintText, W / 2, 37);
+    }
+
+    // Level 2 dual-target overlap window
+    if (state === "playing" && currentLevel === 2) {
+      const mLabel = level2Targets.melee === "active" ? "MELEE: ACTIVE" : "MELEE: CLEARED";
+      const rLabel = level2Targets.ranged === "active" ? "RANGED: ACTIVE" : "RANGED: CLEARED";
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(W / 2 - 190, 14, 380, 28);
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(W / 2 - 190, 14, 380, 28);
+      ctx.font = "bold 12px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = level2Targets.melee === "active" ? "#ff5c5c" : "#22c55e";
+      ctx.fillText(mLabel, W / 2 - 88, 32);
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("|", W / 2, 32);
+      ctx.fillStyle = level2Targets.ranged === "active" ? "#38bdf8" : "#22c55e";
+      ctx.fillText(rLabel, W / 2 + 88, 32);
     }
   }
 
