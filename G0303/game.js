@@ -57,7 +57,16 @@
 
   const LEVEL_RULES = {
     1: { dualTargets: false, dynamicHazards: false, precisionSwitch: false },
-    2: { dualTargets: true, dynamicHazards: true, precisionSwitch: true },
+    2: {
+      dualTargets: true,
+      dynamicHazards: true,
+      precisionSwitch: true,
+      hazardSpeed: 115,
+      hazardWindup: 0.35,
+      ironRoninSpeed: 68,
+      voltTenguSpeed: 65,
+      shadowSpeed: 110,
+    },
   };
 
   let obstacles = LEVEL_OBSTACLES[1].map((o) => ({ ...o }));
@@ -161,6 +170,7 @@
       tutorialStep = 0;
       hintText = "";
       level2Targets = { melee: "active", ranged: "active" };
+      const r2 = LEVEL_RULES[2];
       enemies = [
         {
           type: "armored",
@@ -170,7 +180,7 @@
           r: 20,
           hp: 55,
           maxHp: 55,
-          speed: 75,
+          speed: r2.ironRoninSpeed,
           color: "#f97316",
           damage: 16,
           points: 150,
@@ -186,7 +196,7 @@
           r: 17,
           hp: 48,
           maxHp: 48,
-          speed: 70,
+          speed: r2.voltTenguSpeed,
           color: "#38bdf8",
           damage: 14,
           auraRadius: 54,
@@ -204,7 +214,7 @@
           r: 14,
           hp: 36,
           maxHp: 36,
-          speed: 120,
+          speed: r2.shadowSpeed,
           color: "#c084fc",
           damage: 12,
           points: 120,
@@ -217,7 +227,7 @@
         {
           x: 480,
           y: 120,
-          vy: 130,
+          vy: r2.hazardSpeed,
           r: 12,
           minY: 70,
           maxY: 470,
@@ -229,7 +239,7 @@
         {
           x: 700,
           y: 420,
-          vy: -130,
+          vy: -r2.hazardSpeed,
           r: 12,
           minY: 70,
           maxY: 470,
@@ -714,7 +724,7 @@
         if (h.threatState === "idle") {
           if (dist <= triggerRange) {
             h.threatState = "windup";
-            h.threatTimer = 0.3;
+            h.threatTimer = LEVEL_RULES[currentLevel].hazardWindup;
           }
         } else if (h.threatState === "windup") {
           h.threatTimer -= dt;
@@ -947,7 +957,7 @@
         if (h.threatState === "idle") {
           if (dist <= triggerRange) {
             h.threatState = "windup";
-            h.threatTimer = 0.3;
+            h.threatTimer = LEVEL_RULES[currentLevel].hazardWindup;
           }
         } else if (h.threatState === "windup") {
           h.threatTimer -= dt;
