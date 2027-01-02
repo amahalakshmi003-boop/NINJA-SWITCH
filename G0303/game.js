@@ -5,6 +5,7 @@
   const startOverlay = document.getElementById("start-overlay");
   const gameoverOverlay = document.getElementById("gameover-overlay");
   const startBtn = document.getElementById("start-btn");
+  const nextBtn = document.getElementById("next-btn");
   const restartBtn = document.getElementById("restart-btn");
   const retryBtn = document.getElementById("retry-btn");
 
@@ -27,23 +28,34 @@
   const keys = new Set();
   const mouse = { x: W / 2, y: H / 2, down: false };
 
-  let state = "menu"; // "menu" | "playing" | "gameover"
+  let state = "menu"; // "menu" | "playing" | "gameover" | "win"
   let lastTime = 0;
   let score = 0;
+  let currentLevel = 1;
   let wave = 1;
   let elapsedTime = 0;
   let waveTimer = 0;
   let spawnQueue = 0;
   let spawnCooldown = 0;
-  let tutorialStep = 1; // 1 = melee Iron Ronin, 2 = ranged Volt Tengu, 0 = free waves
+  let tutorialStep = 1; // 1 = melee Iron Ronin, 2 = ranged Volt Tengu, 0 = Level 2+
   let hintText = "";
 
-  const obstacles = [
-    { x: 250, y: 150, w: 68, h: 68, shape: "rect", state: "solid" },
-    { x: 642, y: 150, w: 68, h: 68, shape: "rect", state: "solid" },
-    { x: 250, y: 322, w: 68, h: 68, shape: "rect", state: "solid" },
-    { x: 642, y: 322, w: 68, h: 68, shape: "rect", state: "solid" },
-  ];
+  const LEVEL_OBSTACLES = {
+    1: [
+      { x: 250, y: 150, w: 68, h: 68, shape: "rect", state: "solid" },
+      { x: 642, y: 150, w: 68, h: 68, shape: "rect", state: "solid" },
+      { x: 250, y: 322, w: 68, h: 68, shape: "rect", state: "solid" },
+      { x: 642, y: 322, w: 68, h: 68, shape: "rect", state: "solid" },
+    ],
+    2: [
+      { x: 320, y: 90, w: 56, h: 120, shape: "rect", state: "solid" },
+      { x: 320, y: 330, w: 56, h: 120, shape: "rect", state: "solid" },
+      { x: 584, y: 205, w: 56, h: 130, shape: "rect", state: "solid" },
+    ],
+  };
+
+  let obstacles = LEVEL_OBSTACLES[1].map((o) => ({ ...o }));
+  let hazards = [];
 
   const player = {
     x: 140,
@@ -71,15 +83,16 @@
   let particles = [];
   let floatingTexts = [];
 
-  function resetGame() {
-    score = 0;
-    wave = 1;
+  function resetGame(level = 1) {
+    currentLevel = level;
+    score = level === 1 ? 0 : score;
+    wave = level;
     elapsedTime = 0;
     waveTimer = 0;
     spawnQueue = 0;
     spawnCooldown = 0.6;
-    tutorialStep = 1;
-    hintText = "STEP 1: Hit Iron Ronin with KATANA (Left-Click)";
+    obstacles = LEVEL_OBSTACLES[level].map((o) => ({ ...o }));
+    hazards = [];
 
     player.x = 140;
     player.y = H / 2;
@@ -94,50 +107,116 @@
     player.invulnTimer = 0;
 
     shurikens = [];
-    enemies = [
-      {
-        type: "armored",
-        x: 430,
-        y: H / 2,
-        shape: "circle",
-        r: 20,
-        hp: 40,
-        maxHp: 40,
-        speed: 45,
-        color: "#f97316",
-        damage: 14,
-        points: 120,
-        state: "active",
-        threatState: "idle",
-        threatTimer: 0,
-      },
-      {
-        type: "spirit",
-        x: 780,
-        y: H / 2,
-        shape: "circle",
-        r: 17,
-        hp: 36,
-        maxHp: 36,
-        speed: 0,
-        color: "#38bdf8",
-        damage: 14,
-        auraRadius: 52,
-        auraTimer: 0,
-        points: 130,
-        state: "inactive", // Later hazard stays inactive until Step 1 succeeds
-        threatState: "idle",
-        threatTimer: 0,
-      },
-    ];
     particles = [];
     floatingTexts = [];
+    keys.clear();
+    mouse.down = false;
+
+    if (level === 1) {
+      tutorialStep = 1;
+      hintText = "STEP 1: Hit Iron Ronin with KATANA (Left-Click)";
+      enemies = [
+        {
+          type: "armored",
+          x: 430,
+          y: H / 2,
+          shape: "circle",
+          r: 20,
+          hp: 40,
+          maxHp: 40,
+          speed: 45,
+          color: "#f97316",
+          damage: 14,
+          points: 120,
+          state: "active",
+          threatState: "idle",
+          threatTimer: 0,
+        },
+        {
+          type: "spirit",
+          x: 780,
+          y: H / 2,
+          shape: "circle",
+          r: 17,
+          hp: 36,
+          maxHp: 36,
+          speed: 0,
+          color: "#38bdf8",
+          damage: 14,
+          auraRadius: 52,
+          auraTimer: 0,
+          points: 130,
+          state: "inactive", // Later hazard stays inactive until Step 1 succeeds
+          threatState: "idle",
+          threatTimer: 0,
+        },
+      ];
+    } else {
+      tutorialStep = 0;
+      hintText = "";
+      enemies = [
+        {
+          type: "armored",
+          x: 460,
+          y: 130,
+          shape: "circle",
+          r: 20,
+          hp: 55,
+          maxHp: 55,
+          speed: 75,
+          color: "#f97316",
+          damage: 16,
+          points: 150,
+          state: "active",
+          threatState: "idle",
+          threatTimer: 0,
+        },
+        {
+          type: "spirit",
+          x: 790,
+          y: 410,
+          shape: "circle",
+          r: 17,
+          hp: 48,
+          maxHp: 48,
+          speed: 70,
+          color: "#38bdf8",
+          damage: 14,
+          auraRadius: 54,
+          auraTimer: 0,
+          points: 160,
+          state: "active",
+          threatState: "idle",
+          threatTimer: 0,
+        },
+        {
+          type: "shadow",
+          x: 760,
+          y: 130,
+          shape: "circle",
+          r: 14,
+          hp: 36,
+          maxHp: 36,
+          speed: 120,
+          color: "#c084fc",
+          damage: 12,
+          points: 120,
+          state: "active",
+          threatState: "idle",
+          threatTimer: 0,
+        },
+      ];
+      hazards = [
+        { x: 480, y: 120, vy: 130, r: 12, minY: 70, maxY: 470, shape: "circle", state: "active" },
+        { x: 700, y: 420, vy: -130, r: 12, minY: 70, maxY: 470, shape: "circle", state: "active" },
+      ];
+    }
 
     updateHud();
   }
 
-  function startGame() {
-    resetGame();
+  function startGame(level = 1) {
+    resetGame(level);
     state = "playing";
     startOverlay.classList.remove("active");
     gameoverOverlay.classList.remove("active");
@@ -145,11 +224,16 @@
 
   function endGame(won = false, reason = "HP reached 0.") {
     state = won ? "win" : "gameover";
-    endEyebrow.textContent = won ? "LEVEL 1 COMPLETE" : "MISSION FAILED";
-    endTitle.textContent = won ? "DOJO MASTERED" : "FALLEN IN THE DOJO";
+    endEyebrow.textContent = won ? `LEVEL ${currentLevel} COMPLETE` : "MISSION FAILED";
+    endTitle.textContent = won
+      ? currentLevel === 1
+        ? "DOJO MASTERED"
+        : "SHADOWS CLEARED"
+      : "FALLEN IN THE DOJO";
     endReason.textContent = reason;
     finalScore.textContent = String(score);
     finalTime.textContent = `${elapsedTime.toFixed(1)}s`;
+    nextBtn.style.display = won && currentLevel === 1 ? "inline-block" : "none";
     updateHud();
     gameoverOverlay.classList.add("active");
   }
@@ -170,8 +254,16 @@
     const hpPct = Math.max(0, (player.hp / player.maxHp) * 100);
     hpFill.style.width = `${hpPct}%`;
     hpText.textContent = String(Math.ceil(player.hp));
-    const goalDone = tutorialStep === 1 ? 0 : tutorialStep === 2 ? 1 : 2;
-    goalText.textContent = `${goalDone}/2`;
+    const goalTotal = currentLevel === 1 ? 2 : 3;
+    const goalDone =
+      currentLevel === 1
+        ? tutorialStep === 1
+          ? 0
+          : tutorialStep === 2
+          ? 1
+          : 2
+        : Math.max(0, 3 - enemies.length);
+    goalText.textContent = `${goalDone}/${goalTotal}`;
     waveText.textContent = String(wave);
     timeText.textContent = `${elapsedTime.toFixed(1)}s`;
     scoreText.textContent = String(score);
@@ -382,6 +474,10 @@
         updateHud();
         endGame(true, "Cleared both enemies using Katana (Melee) and Shuriken (Ranged).");
         return;
+      } else if (currentLevel === 2 && enemies.length === 0) {
+        updateHud();
+        endGame(true, "Cleared all dual targets while dodging dynamic hazards!");
+        return;
       }
 
       updateHud();
@@ -461,6 +557,17 @@
       }
     }
 
+    // Dynamic hazards
+    for (const h of hazards) {
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
+      ctx.fillStyle = "#f43f5e";
+      ctx.fill();
+      ctx.strokeStyle = "#fda4af";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
     // Shurikens
     for (let i = shurikens.length - 1; i >= 0; i--) {
       const s = shurikens[i];
@@ -537,6 +644,18 @@
         if (e.threatTimer <= 0) {
           e.threatState = "idle";
         }
+      }
+    }
+
+    // Dynamic hazards (Level 2)
+    for (const h of hazards) {
+      h.y += h.vy * dt;
+      if (h.y <= h.minY || h.y >= h.maxY) {
+        h.vy *= -1;
+        h.y = Math.max(h.minY, Math.min(h.maxY, h.y));
+      }
+      if (Math.hypot(player.x - h.x, player.y - h.y) <= player.r + h.r) {
+        damagePlayer(15, "Hit by a dynamic dojo hazard.");
       }
     }
 
@@ -657,6 +776,17 @@
       ctx.restore();
     }
 
+    // Dynamic hazards
+    for (const h of hazards) {
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
+      ctx.fillStyle = "#f43f5e";
+      ctx.fill();
+      ctx.strokeStyle = "#fda4af";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
     // Shurikens
     for (const s of shurikens) {
       ctx.save();
@@ -701,6 +831,18 @@
     ctx.fillStyle = player.stance === "melee" ? "#ff5c5c" : "#38bdf8";
     ctx.fillRect(player.r - 2, -3, 10, 6);
     ctx.restore();
+
+    // Dynamic hazards (Level 2)
+    for (const h of hazards) {
+      h.y += h.vy * dt;
+      if (h.y <= h.minY || h.y >= h.maxY) {
+        h.vy *= -1;
+        h.y = Math.max(h.minY, Math.min(h.maxY, h.y));
+      }
+      if (Math.hypot(player.x - h.x, player.y - h.y) <= player.r + h.r) {
+        damagePlayer(15, "Hit by a dynamic dojo hazard.");
+      }
+    }
 
     // Particles
     for (const p of particles) {
@@ -759,7 +901,7 @@
     }
     if (e.code === "KeyR" && !e.repeat) {
       e.preventDefault();
-      startGame();
+      startGame(currentLevel);
     }
     if (e.code === "Space" && !e.repeat && state === "playing" && player.dashCooldown <= 0) {
       e.preventDefault();
@@ -829,9 +971,10 @@
 
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
-  startBtn.addEventListener("click", startGame);
-  restartBtn.addEventListener("click", startGame);
-  retryBtn.addEventListener("click", startGame);
+  startBtn.addEventListener("click", () => startGame(1));
+  nextBtn.addEventListener("click", () => startGame(2));
+  restartBtn.addEventListener("click", () => startGame(currentLevel));
+  retryBtn.addEventListener("click", () => startGame(currentLevel));
 
   updateHud();
   requestAnimationFrame(loop);
