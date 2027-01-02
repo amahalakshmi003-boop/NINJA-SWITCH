@@ -8,6 +8,7 @@
   const nextBtn = document.getElementById("next-btn");
   const restartBtn = document.getElementById("restart-btn");
   const retryBtn = document.getElementById("retry-btn");
+  const muteBtn = document.getElementById("mute-btn");
 
   const hpFill = document.getElementById("hp-fill");
   const hpText = document.getElementById("hp-text");
@@ -31,6 +32,59 @@
   const mouse = { x: W / 2, y: H / 2, down: false };
 
   let state = "menu"; // "menu" | "playing" | "gameover" | "win"
+  let audioCtx = null;
+  let muted = false;
+
+  function ensureAudio() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+
+  function playCue(type) {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === "valid") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(780, now + 0.07);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    } else if (type === "warning") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(150, now + 0.12);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc.start(now);
+      osc.stop(now + 0.13);
+    } else if (type === "completion") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(659.25, now + 0.08);
+      osc.frequency.setValueAtTime(783.99, now + 0.16);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      osc.start(now);
+      osc.stop(now + 0.32);
+    }
+  }
+
+  function toggleMute() {
+    muted = !muted;
+    muteBtn.textContent = muted ? "SOUND: OFF" : "SOUND: ON";
+  }
   let lastTime = 0;
   let score = 0;
   let currentLevel = 1;
@@ -266,6 +320,7 @@
   function endGame(won = false, reason = "HP reached 0.") {
     if (state !== "playing") return;
     state = won ? "win" : "gameover";
+    if (won) playCue("completion");
     endEyebrow.textContent = won ? `LEVEL ${currentLevel} COMPLETE` : "MISSION FAILED";
     endTitle.textContent = won
       ? currentLevel === 1
@@ -282,7 +337,9 @@
 
   function switchStance() {
     if (state !== "playing") return;
+    ensureAudio();
     player.stance = player.stance === "melee" ? "ranged" : "melee";
+    playCue("valid");
     spawnFloatingText(
       player.x,
       player.y - 26,
@@ -489,6 +546,7 @@
     if (e.type === "armored" && sourceType === "ranged") {
       e.hitFlashTimer = 0.22;
       e.hitCue = "invalid";
+      playCue("warning");
       spawnParticles(e.x, e.y, "#fde047", 6);
       spawnFloatingText(e.x, e.y - 22, "BLOCKED! USE MELEE", "#fde047");
       return;
@@ -497,6 +555,7 @@
     e.hp -= amount;
     e.hitFlashTimer = 0.14;
     e.hitCue = "success";
+    playCue("valid");
     spawnParticles(e.x, e.y, e.color, 8);
 
     if (e.hp <= 0) {
@@ -1079,6 +1138,10 @@
       e.preventDefault();
       performAttack();
     }
+    if (e.code === "KeyM" && !e.repeat) {
+      e.preventDefault();
+      toggleMute();
+    }
     if (e.code === "KeyR" && !e.repeat) {
       e.preventDefault();
       startGame(currentLevel);
@@ -1151,10 +1214,23 @@
 
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
-  startBtn.addEventListener("click", () => startGame(1));
-  nextBtn.addEventListener("click", () => startGame(2));
-  restartBtn.addEventListener("click", () => startGame(currentLevel));
-  retryBtn.addEventListener("click", () => startGame(currentLevel));
+  startBtn.addEventListener("click", () => {
+    ensureAudio();
+    startGame(1);
+  });
+  nextBtn.addEventListener("click", () => {
+    ensureAudio();
+    startGame(2);
+  });
+  restartBtn.addEventListener("click", () => {
+    ensureAudio();
+    startGame(currentLevel);
+  });
+  retryBtn.addEventListener("click", () => {
+    ensureAudio();
+    startGame(currentLevel);
+  });
+  muteBtn.addEventListener("click", toggleMute);
 
   updateHud();
   requestAnimationFrame(loop);
