@@ -16,7 +16,10 @@
   const timeText = document.getElementById("time-text");
   const scoreText = document.getElementById("score-text");
   const finalScore = document.getElementById("final-score");
-  const finalWave = document.getElementById("final-wave");
+  const finalTime = document.getElementById("final-time");
+  const endEyebrow = document.getElementById("end-eyebrow");
+  const endTitle = document.getElementById("end-title");
+  const endReason = document.getElementById("end-reason");
 
   const W = canvas.width;
   const H = canvas.height;
@@ -140,10 +143,14 @@
     gameoverOverlay.classList.remove("active");
   }
 
-  function endGame() {
-    state = "gameover";
+  function endGame(won = false, reason = "HP reached 0.") {
+    state = won ? "win" : "gameover";
+    endEyebrow.textContent = won ? "LEVEL 1 COMPLETE" : "MISSION FAILED";
+    endTitle.textContent = won ? "DOJO MASTERED" : "FALLEN IN THE DOJO";
+    endReason.textContent = reason;
     finalScore.textContent = String(score);
-    finalWave.textContent = String(wave);
+    finalTime.textContent = `${elapsedTime.toFixed(1)}s`;
+    updateHud();
     gameoverOverlay.classList.add("active");
   }
 
@@ -372,23 +379,23 @@
       } else if (tutorialStep === 2 && e.type === "spirit") {
         tutorialStep = 0;
         hintText = "";
-        wave = 2;
-        spawnQueue = 6;
-        spawnFloatingText(W / 2, H / 2 - 40, "TRAINING COMPLETE — WAVE 2", "#facc15");
+        updateHud();
+        endGame(true, "Cleared both enemies using Katana (Melee) and Shuriken (Ranged).");
+        return;
       }
 
       updateHud();
     }
   }
 
-  function damagePlayer(amount) {
+  function damagePlayer(amount, reason = "HP reached 0.") {
     if (player.invulnTimer > 0 || state !== "playing") return;
     player.hp = Math.max(0, player.hp - amount);
     player.invulnTimer = 0.55;
     spawnParticles(player.x, player.y, "#ef4444", 12);
     updateHud();
     if (player.hp <= 0) {
-      endGame();
+      endGame(false, reason);
     }
   }
 
@@ -509,7 +516,11 @@
           e.threatState = "active";
           e.threatTimer = 0.15;
           if (dist <= triggerRange + 8) {
-            damagePlayer(e.damage);
+            const reason =
+              e.type === "spirit"
+                ? "Defeated by Volt Tengu Shock Aura (use Ranged)."
+                : "Defeated by Iron Ronin strike.";
+            damagePlayer(e.damage, reason);
             if (e.type === "spirit") {
               spawnFloatingText(player.x, player.y - 24, "SHOCK AURA! USE RANGED", "#38bdf8");
             }
@@ -745,6 +756,10 @@
     if ((e.code === "KeyJ" || e.code === "Enter") && !e.repeat) {
       e.preventDefault();
       performAttack();
+    }
+    if (e.code === "KeyR" && !e.repeat) {
+      e.preventDefault();
+      startGame();
     }
     if (e.code === "Space" && !e.repeat && state === "playing" && player.dashCooldown <= 0) {
       e.preventDefault();

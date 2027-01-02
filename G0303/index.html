@@ -85,12 +85,13 @@
 
       <div id="gameover-overlay" class="overlay">
         <div class="overlay-card">
-          <p class="eyebrow">MISSION FAILED</p>
-          <h2>FALLEN IN THE DOJO</h2>
+          <p id="end-eyebrow" class="eyebrow">MISSION FAILED</p>
+          <h2 id="end-title">FALLEN IN THE DOJO</h2>
+          <p id="end-reason" class="subtitle">HP reached 0.</p>
           <p class="final-stats">
-            Final Score: <strong id="final-score">0</strong> &nbsp;•&nbsp; Wave Reached: <strong id="final-wave">1</strong>
+            Final Score: <strong id="final-score">0</strong> &nbsp;•&nbsp; Time: <strong id="final-time">0.0s</strong>
           </p>
-          <button id="restart-btn" class="primary-btn" type="button">PLAY AGAIN</button>
+          <button id="restart-btn" class="primary-btn" type="button">PLAY AGAIN (R)</button>
         </div>
       </div>
     </div>
@@ -101,6 +102,7 @@
         <span><kbd>J</kbd>/<kbd>Left-Click</kbd> Attack</span>
         <span><kbd>Q</kbd>/<kbd>Right-Click</kbd> Switch Stance</span>
         <span><kbd>Space</kbd> Dash</span>
+        <span><kbd>R</kbd> Reset</span>
       </div>
       <button id="retry-btn" class="retry-btn" type="button">RETRY</button>
     </footer>
