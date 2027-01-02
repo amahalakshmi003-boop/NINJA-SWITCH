@@ -24,6 +24,8 @@
 
   const W = canvas.width;
   const H = canvas.height;
+  const prefersReducedMotion =
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const keys = new Set();
   const mouse = { x: W / 2, y: H / 2, down: false };
@@ -325,6 +327,7 @@
   }
 
   function spawnParticles(x, y, color, count = 10) {
+    if (prefersReducedMotion) return;
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
       const speed = 60 + Math.random() * 180;
@@ -484,12 +487,16 @@
     if (!e || e.state === "inactive" || e.state === "defeated" || e.hp <= 0) return;
 
     if (e.type === "armored" && sourceType === "ranged") {
+      e.hitFlashTimer = 0.22;
+      e.hitCue = "invalid";
       spawnParticles(e.x, e.y, "#fde047", 6);
       spawnFloatingText(e.x, e.y - 22, "BLOCKED! USE MELEE", "#fde047");
       return;
     }
 
     e.hp -= amount;
+    e.hitFlashTimer = 0.14;
+    e.hitCue = "success";
     spawnParticles(e.x, e.y, e.color, 8);
 
     if (e.hp <= 0) {
@@ -667,6 +674,7 @@
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (e.state === "inactive") continue;
+      if (e.hitFlashTimer > 0) e.hitFlashTimer -= dt;
       const dx = player.x - e.x;
       const dy = player.y - e.y;
       const dist = Math.hypot(dx, dy) || 1;
@@ -767,7 +775,7 @@
     // Floating texts
     for (let i = floatingTexts.length - 1; i >= 0; i--) {
       const ft = floatingTexts[i];
-      ft.y -= 32 * dt;
+      if (!prefersReducedMotion) ft.y -= 32 * dt;
       ft.life -= dt;
       if (ft.life <= 0) floatingTexts.splice(i, 1);
     }
@@ -837,6 +845,15 @@
 
       if (e.type === "armored") {
         ctx.strokeStyle = "#fed7aa";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      // Clear success outline or distinct invalid-action cue
+      if (e.hitFlashTimer > 0) {
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r + 4, 0, Math.PI * 2);
+        ctx.strokeStyle = e.hitCue === "invalid" ? "#ef4444" : "#22c55e";
         ctx.lineWidth = 3;
         ctx.stroke();
       }
