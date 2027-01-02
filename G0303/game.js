@@ -335,7 +335,7 @@
 
   function damageEnemy(index, amount, sourceType) {
     const e = enemies[index];
-    if (!e || e.state === "inactive") return;
+    if (!e || e.state === "inactive" || e.state === "defeated" || e.hp <= 0) return;
 
     if (e.type === "armored" && sourceType === "ranged") {
       spawnParticles(e.x, e.y, "#fde047", 6);
@@ -347,6 +347,7 @@
     spawnParticles(e.x, e.y, e.color, 8);
 
     if (e.hp <= 0) {
+      e.state = "defeated";
       score += e.points;
       spawnParticles(e.x, e.y, e.color, 16);
       spawnFloatingText(e.x, e.y - 14, `+${e.points}`, "#ffffff");
