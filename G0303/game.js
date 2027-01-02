@@ -262,6 +262,7 @@
   }
 
   function endGame(won = false, reason = "HP reached 0.") {
+    if (state !== "playing") return;
     state = won ? "win" : "gameover";
     endEyebrow.textContent = won ? `LEVEL ${currentLevel} COMPLETE` : "MISSION FAILED";
     endTitle.textContent = won
@@ -516,7 +517,11 @@
       } else if (currentLevel === 2) {
         if (e.type === "armored") level2Targets.melee = "cleared";
         if (e.type === "spirit") level2Targets.ranged = "cleared";
-        if (enemies.length === 0) {
+        if (
+          level2Targets.melee === "cleared" &&
+          level2Targets.ranged === "cleared" &&
+          enemies.length === 0
+        ) {
           updateHud();
           endGame(true, "Cleared all dual targets while dodging dynamic hazards!");
           return;
