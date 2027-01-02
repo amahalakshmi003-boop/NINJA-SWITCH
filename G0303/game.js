@@ -11,7 +11,9 @@
   const hpFill = document.getElementById("hp-fill");
   const hpText = document.getElementById("hp-text");
   const stanceBadge = document.getElementById("stance-badge");
+  const goalText = document.getElementById("goal-text");
   const waveText = document.getElementById("wave-text");
+  const timeText = document.getElementById("time-text");
   const scoreText = document.getElementById("score-text");
   const finalScore = document.getElementById("final-score");
   const finalWave = document.getElementById("final-wave");
@@ -26,6 +28,7 @@
   let lastTime = 0;
   let score = 0;
   let wave = 1;
+  let elapsedTime = 0;
   let waveTimer = 0;
   let spawnQueue = 0;
   let spawnCooldown = 0;
@@ -68,6 +71,7 @@
   function resetGame() {
     score = 0;
     wave = 1;
+    elapsedTime = 0;
     waveTimer = 0;
     spawnQueue = 0;
     spawnCooldown = 0.6;
@@ -159,7 +163,10 @@
     const hpPct = Math.max(0, (player.hp / player.maxHp) * 100);
     hpFill.style.width = `${hpPct}%`;
     hpText.textContent = String(Math.ceil(player.hp));
+    const goalDone = tutorialStep === 1 ? 0 : tutorialStep === 2 ? 1 : 2;
+    goalText.textContent = `${goalDone}/2`;
     waveText.textContent = String(wave);
+    timeText.textContent = `${elapsedTime.toFixed(1)}s`;
     scoreText.textContent = String(score);
 
     stanceBadge.textContent =
@@ -387,6 +394,9 @@
 
   function update(dt) {
     if (state !== "playing") return;
+
+    elapsedTime += dt;
+    timeText.textContent = `${elapsedTime.toFixed(1)}s`;
 
     // Timers
     if (player.attackCooldown > 0) player.attackCooldown -= dt;
